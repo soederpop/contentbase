@@ -139,17 +139,27 @@ export class HasManyRelationship<
     const idSegment = this.#document.id.slice(parentPrefix.length + 1);
     const prefix = targetDef.prefix;
     const results: InferModelInstance<TTarget>[] = [];
+    const localKey = this.#definition.localKey?.({
+      id: this.#document.id,
+      meta: this.#document.meta,
+    });
 
     for (const pathId of this.#collection.available) {
       if (!pathId.startsWith(prefix + "/")) continue;
       const doc = this.#collection.document(pathId);
+      // A target that picks its documents with `match` shares its prefix with
+      // other models. Their documents are not children.
+      if (targetDef.match && !targetDef.match({ id: pathId, meta: doc.meta })) continue;
       // Check raw frontmatter first, then fall back to pattern-inferred meta
       let fkValue = doc.meta[fk];
       if (fkValue === undefined && targetDef.pattern) {
         const patternMeta = matchPatterns(targetDef.pattern, pathId);
         if (patternMeta) fkValue = patternMeta[fk];
       }
-      if (fkValue === slug || fkValue === idSegment) {
+      const isChild = localKey !== undefined
+        ? fkValue === localKey
+        : fkValue === slug || fkValue === idSegment;
+      if (isChild) {
         results.push(this.#factory(doc, targetDef, this.#collection));
       }
     }

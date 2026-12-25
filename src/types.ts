@@ -108,6 +108,12 @@ export interface HasManyDefinition<
   heading?: string;
   /** Find children by querying for target documents where meta[foreignKey] matches this document's slug */
   foreignKey?: string;
+  /**
+   * The value the children hold in their foreign key, when it is not this
+   * document's slug or id. Use it when the parent's file name is not its
+   * key, for example a parent stored as `projects/<slug>/overview.md`.
+   */
+  localKey?: (doc: DocumentRef) => string;
   meta?: (self: any) => Record<string, unknown>;
   id?: (slug: string) => string;
 }
@@ -117,7 +123,11 @@ export interface BelongsToDefinition<
 > {
   type: "belongsTo";
   target: () => TTarget;
-  foreignKey: (doc: DocumentRef) => string;
+  /**
+   * The id fragment of the parent, without the target prefix. An array is a
+   * list of candidates: the first one that names a document wins.
+   */
+  foreignKey: (doc: DocumentRef) => string | string[];
 }
 
 export type RelationshipDefinition<

@@ -45,11 +45,13 @@ export class BelongsToRelationship<
       meta: mergedMeta,
     });
 
-    const relatedId = `${targetDef.prefix}/${foreignKeyValue}`;
+    const candidates = (Array.isArray(foreignKeyValue) ? foreignKeyValue : [foreignKeyValue])
+      .map((key) => `${targetDef.prefix}/${key}`);
+    const relatedId = candidates.find((id) => this.#collection.items.has(id));
 
-    if (!this.#collection.items.has(relatedId)) {
+    if (!relatedId) {
       throw new Error(
-        `Could not find ${targetDef.name} with id "${relatedId}"`
+        `Could not find ${targetDef.name} with id ${candidates.map((id) => `"${id}"`).join(" or ")}`
       );
     }
 

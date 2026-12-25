@@ -212,3 +212,91 @@ describe("BelongsToRelationship", () => {
     );
   });
 });
+
+describe("BelongsTo with candidate keys", () => {
+  let collection: Collection;
+
+  beforeEach(async () => {
+    collection = await createTestCollection();
+  });
+
+  const StoryWithCandidates = defineModel("Story", {
+    prefix: "stories",
+    meta: z.object({ epic: z.string().optional() }),
+    relationships: {
+      epic: belongsTo(() => Epic, {
+        foreignKey: (doc) => [`${doc.meta.epic}/overview`, doc.meta.epic as string],
+      }),
+    },
+  });
+
+  it("resolves the first candidate that names a document", () => {
+    const doc = collection.createDocument({
+      id: "stories/candidates",
+      content: "# Candidates\n",
+      meta: { epic: "authentication" },
+    });
+    const story = createModelInstance(doc, StoryWithCandidates, collection);
+    expect(story.relationships.epic.fetch().id).toBe("epics/authentication");
+  });
+
+  it("names every candidate when none exists", () => {
+    const doc = collection.createDocument({
+      id: "stories/orphan",
+      content: "# Orphan\n",
+      meta: { epic: "nonexistent" },
+    });
+    const story = createModelInstance(doc, StoryWithCandidates, collection);
+    expect(() => story.relationships.epic.fetch()).toThrow(
+      'Could not find Epic with id "epics/nonexistent/overview" or "epics/nonexistent"'
+    );
+  });
+});
+
+describe("HasMany with localKey and a matching target", () => {
+  let collection: Collection;
+
+  beforeEach(async () => {
+    collection = await createTestCollection();
+  });
+
+  it("matches children on the computed key", () => {
+    const EpicByLocalKey = defineModel("Epic", {
+      prefix: "epics",
+      meta: z.object({}).passthrough(),
+      relationships: {
+        stories: hasMany(() => Story, {
+          foreignKey: "epic",
+          localKey: () => "authentication",
+        }),
+      },
+    });
+    // A parent whose slug and id do not equal the key its children hold.
+    const doc = collection.createDocument({
+      id: "epics/authentication/overview",
+      content: "# Overview\n",
+      meta: {},
+    });
+    const epic = createModelInstance(doc, EpicByLocalKey, collection);
+    expect(epic.relationships.stories.fetchAll().length).toBe(2);
+  });
+
+  it("leaves out documents the target's match rejects", () => {
+    const RegisterStory = defineModel("Story", {
+      prefix: "stories",
+      match: (doc) => doc.id.includes("register"),
+      meta: z.object({ epic: z.string().optional() }),
+    });
+    const EpicFK = defineModel("Epic", {
+      prefix: "epics",
+      meta: z.object({}).passthrough(),
+      relationships: {
+        stories: hasMany(() => RegisterStory, { foreignKey: "epic" }),
+      },
+    });
+    const epic = createModelInstance(collection.document("epics/authentication"), EpicFK, collection);
+    const stories = epic.relationships.stories.fetchAll();
+    expect(stories.length).toBe(1);
+    expect(stories[0].id).toContain("register");
+  });
+});
